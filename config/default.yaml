@@ -1,0 +1,109 @@
+# 自动砸百鬼配置
+# 连接方式说明（逆向原版 module/device 得出）：
+#   原版控制的是 MuMu 模拟器 12 里安装的「阴阳师-MuMu模拟器专版」
+#   包名 com.netease.onmyoji.wyzymnqsd_cps，默认 adb 端口 16384
+device:
+  # 本机阴阳师是独立 Windows 窗口(onmyoji.exe, 标题"阴阳师-MuMu模拟器专版")，
+  # 实测Elevated=1(管理员进程)，UIPI 会拦截非管理员的输入注入。
+  # 因此 win32 后端用 SendInput 真实点击(非 PostMessage)，脚本必须以管理员运行。
+  # menu.bat 已自动 UAC 提权；非管理员时点击会明确报错而非静默无效。
+  backend: win32        # win32 | adb | minitouch
+  serial: 127.0.0.1:16384
+  adb: ""               # 留空=自动查找内置 adb（原工具包/项目 tools/bin）
+  package: com.netease.onmyoji.wyzymnqsd_cps   # 阴阳师-MuMu模拟器专版
+  # MuMu 启停（可选，留空自动探测）
+  mumu_manager: ""      # 如 E:/MuMu/nx_main/MuMuManager.exe
+  window_title: 阴阳师-MuMu模拟器专版|阴阳师-网易游戏
+  window_pid: 0
+  jitter: 6             # 点击随机偏移（抗检测）
+  click_delay: 0.03
+
+models:
+  tracker: models/tracker.onnx
+  rarity: models/detect_rarity.onnx   # 选鬼王用：识别剪影的稀有度(初始-ur/ssr/sp/sr/r/n)
+  conf_threshold: 0.6
+  iou_threshold: 0.7
+
+labels:
+  override_file: config/labels.yaml   # 新式神映射（无需重训即可改显示名）
+
+templates:
+  dir: assets/templates
+  threshold: 0.85
+
+ocr:
+  bean_roi: [119, 645, 45, 29]        # x, y, w, h
+
+decision:
+  countdown_threshold: 5
+
+# 自动重开：结算->返回->入口->押注->开始->砸豆，循环往复（对齐原版 run_start 多局）
+auto_restart:
+  enable: true
+  back_button: [45, 42]        # 结算页左上角返回键（受控实验确认）
+  boss_point: [257, 454]       # 检测不到式神时的兜底押注点（boss1）
+  # 三个鬼王位 ROI（原版 C_HSELECT_1/2/3），检测其中式神按 UR>SSR>SP>SR 选最稀有押注
+  boss_rois:
+    - [200, 318, 115, 273]
+    - [570, 307, 142, 285]
+    - [934, 298, 115, 306]
+  # predict=rarity模型检测剪影稀有度(稳定可靠,实测连续5次一致,推荐)
+  # reveal=逐个点击揭晓(揭晓动画干扰检测+tracker会瞎猜式神名,不可靠,仅实验用)
+  boss_strategy: predict
+  boss_reveal_wait: 0.7       # reveal 策略每次点击后等揭晓动画的秒数
+  bean_to_10: true             # 进局后把砸豆数量从0.5拖到10（原版 bean_05to10）
+  bean_swipe: [[390, 648], [592, 647]]   # 原版 S_BEAN_05TO10（终点略右移确保到10）
+  nav_delay: [1.2, 2.4]        # 界面切换拟人延迟范围(秒)，模拟真人反应，避免太快像机器
+
+# 结尾清场：倒计时到 30 秒(模板"0"实际匹配"30")触发，需加快砸豆节奏把豆子清空
+clear:
+  interval: 0.12               # 清场阶段检测间隔(秒)，比常规0.3快，确保结算前清完豆子
+
+task:
+  limit_count: 9999
+  interval: 0.3                # 空转轮询间隔(未砸中时)，避免烧CPU
+  rapid_interval: 0.0          # 砸中目标后的间隔(秒)：0=紧密连砸，对齐原版"一直砸个不停"
+                               # 加速(4倍)下稀有卡停留极短，必须连续砸，切勿设大值
+
+# 概率UP砸击时机：UP式神(178)从右往左飞，cx=距左边缘的横向位置(1280逻辑宽)
+#   - 场上无稀有式神：UP 飞到 cx<=960(剩3/4屏宽，刚进右侧)就砸，紧密连砸直到命中。
+#     统一固定 3/4，不再按倍率插值——之前按位置等会"砸一次没中又等"，反而错过。
+#   - 场上有SSR/SP/UR：无视位置立刻砸UP，随后紧密循环砸稀有（不耽误稀有式神）。
+# 两个 ratio 都填 0.75 = 固定 3/4 屏宽；若想改位置，两个一起改同样值即可。
+up_timing:
+  enable: true
+  ratio_at_speed1: 0.75        # 固定3/4屏宽(剩3/4时砸)
+  ratio_at_speed4: 0.75        # 固定3/4屏宽(两值相同=不受倍率影响)
+  speed_source: auto           # 保留：仅用于日志显示当前倍率，不影响阈值
+  speed_manual: 1.0
+
+# 从活动界面启动，与原版一致：入口"进入" -> 押注鬼王 -> "开始" -> 砸豆循环
+# 实测：不选鬼王直接点开始进不了局，必须先押注一个鬼王（原版 select_boss 默认 boss1 SSR位）。
+# 每步 optional + require_template：脚本可能从任意阶段启动，模板不出现就跳过，不误触。
+navigation:
+  steps:
+    - name: 活动入口_进入百鬼夜行
+      click_template: haccess
+      wait_template: hstart
+      timeout: 20
+      post_delay: 1.0
+      optional: true
+
+    # 三个鬼王 ROI 中心（1280x720 逻辑坐标），来自原版 assets.py C_HSELECT_1/2/3：
+    #   boss1=(257,454) SSR位  boss2=(641,449) SP位  boss3=(991,451) UR位
+    # 原版默认押 boss1，押中得三倍契约书碎片。
+    - name: 选鬼王_押注boss1
+      require_template: hstart       # 只在选鬼王界面执行；已在局内则跳过
+      click_point: [257, 454]
+      wait_template: hselected       # 等"押"标记出现，确认选中
+      timeout: 8
+      post_delay: 1.0
+      optional: true
+
+    - name: 选鬼王界面_开始
+      require_template: hstart
+      click_template: hstart
+      wait_disappear: hstart         # 等选鬼王界面消失，确认进局
+      timeout: 15
+      post_delay: 1.0
+      optional: false                # 点了开始却没进局 => 明确报错，不假装成功
