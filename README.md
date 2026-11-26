@@ -1,29 +1,27 @@
 # 自动砸百鬼 · 发布版
 
 阴阳师「百鬼夜行」自动化工具的**免安装发布包**。本仓库只存放可直接运行的分发产物，源码在
-[TesBot/YYS-DemonParade-Bot](https://github.com/TesBot/YYS-DemonParade-Bot)。
+[TesBot/YYS-DemonParade-Bot](https://github.com/TesBot/YYS-DemonParade-Bot)。（私有仓库）
 
 ## 使用
 
 1. 下载本仓库（`Code → Download ZIP`，或 `git clone`）。
 2. 双击 `自动砸百鬼.exe` 启动图形界面。
+3. 自行安装并启动 “阴阳师桌面版”，即“阴阳师mumu模拟器专版”（目前仅支持单开桌面版砸百鬼），然后进入阴阳师百鬼夜行活动界面
+4. 设置参数，新模型目前稳定度不足还在训练，可以先使用老模型。加速与聚怪按需开启。开始砸豆。
+注：砸豆过程中阴阳师桌面版窗口可以被覆盖，但是不要最小化或移出屏幕外。
 
-`自动砸百鬼.exe` 只是 GUI 外壳，实际任务由同目录的 `runtime\python.exe` 子进程执行，
-因此 **exe 必须和 `runtime/`、`models/`、`core/`、`config/`、`assets/`、`tools/`、`run.py` 放在一起**，不能单独拷贝 exe。
+<img width="1701" height="1308" alt="image" src="https://github.com/user-attachments/assets/00ad4a57-35fe-47a3-9a15-13cc5e3f5162" />
 
-## 目录
+## 注意
 
-| 路径 | 说明 |
-| --- | --- |
-| `自动砸百鬼.exe` | GUI 外壳（PyInstaller onefile） |
-| `runtime/` | 自带 Python 运行时与依赖（opencv、onnxruntime 等） |
-| `models/` | ONNX 模型（`tracker.onnx`、`detect_rarity.onnx`） |
-| `core/` | 业务逻辑 |
-| `config/` | 默认配置 `default.yaml`、`labels.yaml` |
-| `assets/` | 图标等资源 |
-| `tools/` | 加速、模型更新等辅助脚本 |
-| `run.py` | 命令行入口 |
+1. 请进入阴阳师百鬼夜行活动界面后开启。
+2. 变速和聚怪砸完后应还原，避免参数残留
+3. 本程序仅供学习交流，禁止二次包装、倒卖及商业行为，违者自负法律责任。
+
+### 为什么有时候出现稀有式神不会砸？
+因为没有调整概率（改高一点点必被抓），没有概率UP的buff情况下，硬砸稀有式神必定不中，所以脚本不会主动砸。
+脚本会在倒计时结束时尽量清空豆子，能砸一点碎片是一点。
 
 ## 许可
-
 本项目以 **GNU General Public License v3.0** 发布，见 [LICENSE](LICENSE)。
