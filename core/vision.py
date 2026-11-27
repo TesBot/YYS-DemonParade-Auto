@@ -85,21 +85,47 @@ class YOLODetector:
     def detect_raw(self, img: np.ndarray) -> list[Detection]:
         blob, scale, pad_left, pad_top = self._letterbox(img)
         pred = self.session.run(None, {self.input_name: blob})[0][0]
+        # 不再对 pred 做 .T 得到 [4+nc,N]：
+        # 原输出 [N,4+nc] 是连续的，argmax(axis=0) 在 193×19320 上会让 numpy
+        # 额外申请一整块 (19320,193) float32 临时数组（14.2 MiB）来按行归约，
+        # 长时间紧密循环时这块临时分配可能失败。直接按最后一维归约，无需转置。
         if self._transposed:
-            pred = pred.T  # -> [4+nc, N]
-        cls_raw, box_raw = pred[4:], pred[:4]
-        cls_ids = cls_raw.argmax(axis=0)
-        confs = cls_raw.max(axis=0)
+            # pred: [N, 4+nc]
+            cls_raw, box_raw = pred[:, 4:], pred[:, :4]
+            cls_ids = cls_raw.argmax(axis=1)
+            confs = cls_raw.max(axis=1)
+
+            def box(i, k):
+                return float(pred[i, k])
+        else:
+            # pred: [4+nc, N]，cls_raw 是连续视图但按 axis=0 归约同样会复制，
+            # 分块归约把峰值临时内存从 14MB 降到 2MB 以内。
+            cls_raw, box_raw = pred[4:], pred[:4]
+            n = pred.shape[1]
+            cls_ids = np.zeros(n, dtype=np.int64)
+            confs = np.full(n, -np.inf, dtype=np.float32)
+            BLOCK = 32
+            for start in range(0, cls_raw.shape[0], BLOCK):
+                blk = cls_raw[start:start + BLOCK]   # (<=32, N)
+                blk_conf = blk.max(axis=0)
+                blk_id = blk.argmax(axis=0)
+                upd = blk_conf > confs
+                confs[upd] = blk_conf[upd]
+                cls_ids[upd] = blk_id[upd] + start
+
+            def box(i, k):
+                return float(pred[k, i])
+
         keep = np.where(confs >= self.conf_threshold)[0]
         dets: list[Detection] = []
         for i in keep:
             cls = int(cls_ids[i])
             if cls >= self.feature_num:
                 continue
-            cx = (float(box_raw[0, i]) - pad_left) / scale
-            cy = (float(box_raw[1, i]) - pad_top) / scale
-            bw = float(box_raw[2, i]) / scale
-            bh = float(box_raw[3, i]) / scale
+            cx = (box(i, 0) - pad_left) / scale
+            cy = (box(i, 1) - pad_top) / scale
+            bw = box(i, 2) / scale
+            bh = box(i, 3) / scale
             dets.append(Detection(cls, float(confs[i]), int(cx), int(cy),
                                   int(bw), int(bh), self.labels.name(cls)))
         return self._nms(dets)

@@ -22,18 +22,21 @@ class ActionExecutor:
         self.click_scale = click_scale  # 原版 coord_list 默认 0.8
 
     def throw(self, decision: Decision) -> bool:
-        """执行砸豆：对齐原版 one()+do_action() 的两层随机落点。"""
+        """执行砸豆：严格对齐原版 one()+do_action()，一次检测只点 1 下。
+
+        原版 do_action 黑盒实测每次调用只触发一次 fast_click，不存在连发；
+        落点是两层随机：bbox 内正态采样 + [-10,0]/[-5,5] 小偏移。
+        """
         if decision.target is None:
             return False
         d = decision.target
-        for _ in range(decision.count):
-            # 第 1 层：bbox 内正态随机（式神区域内拟人）
-            bx, by = gauss_point_in_box(d.cx, d.cy, d.w, d.h, self.click_scale)
-            # 第 2 层：do_action 的固定小偏移，每次点击单独随机
-            xr = random.randint(-10, 0)
-            yr = random.randint(-5, 5)
-            self.device.click(bx + self.offset[0] + xr,
-                              by + self.offset[1] + yr)
+        # 第 1 层：bbox 内正态随机（式神区域内拟人）
+        bx, by = gauss_point_in_box(d.cx, d.cy, d.w, d.h, self.click_scale)
+        # 第 2 层：do_action 的固定小偏移，每次点击单独随机
+        xr = random.randint(-10, 0)
+        yr = random.randint(-5, 5)
+        self.device.click(bx + self.offset[0] + xr,
+                          by + self.offset[1] + yr)
         return True
 
     def swipe_beans(self, from_xy: tuple[int, int], to_xy: tuple[int, int],
